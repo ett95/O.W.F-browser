@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>O.W.F browser</title>
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#121212;color:#fff;font:14px system-ui}
+nav{display:flex;gap:4px;padding:4px;background:#1f1f1f;overflow-x:auto}
+button,input{background:#2a2a2a;color:#fff;border:0;border-radius:12px;padding:6px 12px;white-space:nowrap}
+.on{background:#3d5afe}#url{flex:1}main{flex:1;position:relative}webview{position:absolute;inset:0;visibility:hidden}webview.on{visibility:visible;background:#fff}
+</style>
+<nav id="tabs"></nav>
+<nav><button id="back">‹</button><button id="reload">↻</button><input id="url" placeholder="Поиск в Google или адрес"><button id="add">+</button><button id="safe">🛡 +</button></nav>
+<main></main>
+<script>
+const $ = s => document.querySelector(s), tabs = []; let cur;
+const isolated = u => { try { const h = new URL(u).hostname; return h === 'max.ru' || h.endsWith('.max.ru'); } catch { return false; } };
+function tab(url = 'https://www.google.com', iso = isolated(url)) {
+  const w = document.createElement('webview'), b = document.createElement('button');
+  w.setAttribute('partition', iso ? 'iso' : 'persist:main');
+  w.setAttribute('allowpopups', ''); w.src = url;
+  const t = { w, b, iso }; tabs.push(t);
+  const name = s => b.textContent = (iso ? '🛡 ' : '') + s.slice(0, 24) + '  ✕';
+  name('Вкладка');
+  w.addEventListener('page-title-updated', e => name(e.title));
+  w.addEventListener('did-navigate', () => { if (t === cur) $('#url').value = w.getURL(); });
+  b.onclick = e => e.offsetX > b.offsetWidth - 24 ? close(t) : select(t);
+  $('#tabs').append(b); $('main').append(w); select(t);
+}
+function select(t) { cur = t; tabs.forEach(x => [x.w, x.b].forEach(n => n.classList.toggle('on', x === t))); $('#url').value = t.w.src; }
+function close(t) { tabs.splice(tabs.indexOf(t), 1); t.w.remove(); t.b.remove(); if (!tabs.length) tab(); else if (t === cur) select(tabs.at(-1)); }
+$('#url').onkeydown = e => {
+  const q = e.target.value.trim(); if (e.key !== 'Enter' || !q) return;
+  const u = /^https?:\/\//.test(q) ? q : q.includes('.') && !q.includes(' ') ? 'https://' + q : 'https://www.google.com/search?q=' + encodeURIComponent(q);
+  if (!cur.iso && isolated(u)) tab(u, true); else cur.w.src = u;
+};
+$('#back').onclick = () => cur.w.canGoBack() && cur.w.goBack();
+$('#reload').onclick = () => cur.w.reload();
+$('#add').onclick = () => tab();
+$('#safe').onclick = () => tab('https://www.google.com', true);
+tab();
+</script>
