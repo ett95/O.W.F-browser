@@ -1,38 +1,119 @@
 <!doctype html><meta charset="utf-8"><title>O.W.F browser</title>
 <style>
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:#121212;color:#fff;font:14px system-ui}
-nav{display:flex;gap:4px;padding:4px;background:#1f1f1f;overflow-x:auto}
-button,input{background:#2a2a2a;color:#fff;border:0;border-radius:12px;padding:6px 12px;white-space:nowrap}
-.on{background:#3d5afe}#url{flex:1}main{flex:1;position:relative}webview{position:absolute;inset:0;visibility:hidden}webview.on{visibility:visible;background:#fff}
+:root{--bg:#121212;--bar:#1f1f1f;--search:#333333;--tab:#2a2a2a;--active:#3d5afe;--text:#ffffff;--textSize:14px;--barH:34px;--tabH:32px;--radius:12px}
+#home{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background-size:cover;background-position:center}
+#home[hidden]{display:none}#home input{width:min(560px,80%);height:44px;flex:none}
+dialog{background:var(--bar);color:var(--text);border:0;border-radius:16px;max-height:85vh;min-width:380px}dialog label{display:flex;justify-content:space-between;gap:16px;margin:6px 0}
+canvas{max-width:80vw;max-height:65vh;cursor:crosshair;display:block}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:var(--textSize) system-ui}
+nav{display:flex;gap:4px;padding:4px;background:var(--bar) center/cover;overflow-x:auto;flex:none}
+button,input{background:var(--tab);color:var(--text);font:inherit;border:0;border-radius:var(--radius);padding:0 12px;height:var(--tabH);flex:none;white-space:nowrap}
+.on{background:var(--active)}#url{flex:1;background:var(--search);height:var(--barH)}main{flex:1;position:relative}webview{position:absolute;inset:0;visibility:hidden}webview.on{visibility:visible;background:#fff}
 </style>
 <nav id="tabs"></nav>
-<nav><button id="back">‹</button><button id="reload">↻</button><input id="url" placeholder="Поиск в Google или адрес"><button id="add">+</button><button id="safe">🛡 +</button></nav>
-<main></main>
+<nav id="bar"><button id="back">‹</button><button id="reload">↻</button><input id="url" placeholder="Поиск в Google или адрес"><button id="add">+</button><button id="safe">🛡 +</button><button id="key">🔑</button><button id="menu">⋮</button></nav>
+<main><div id="home"><img src="icon.png" width="96" style="border-radius:24px"><h1>O.W.F browser</h1><input id="find" placeholder="Поиск в Google"><div id="links"></div></div></main>
+<dialog id="dlg"></dialog>
 <script>
 const $ = s => document.querySelector(s), tabs = []; let cur;
 const isolated = u => { try { const h = new URL(u).hostname; return h === 'max.ru' || h.endsWith('.max.ru'); } catch { return false; } };
-function tab(url = 'https://www.google.com', iso = isolated(url)) {
+function tab(url = '', iso = isolated(url)) {
   const w = document.createElement('webview'), b = document.createElement('button');
   w.setAttribute('partition', iso ? 'iso' : 'persist:main');
-  w.setAttribute('allowpopups', ''); w.src = url;
-  const t = { w, b, iso }; tabs.push(t);
+  w.setAttribute('allowpopups', ''); w.src = url || 'about:blank';
+  const t = { w, b, iso, url }; tabs.push(t);
   const name = s => b.textContent = (iso ? '🛡 ' : '') + s.slice(0, 24) + '  ✕';
   name('Вкладка');
   w.addEventListener('page-title-updated', e => name(e.title));
-  w.addEventListener('did-navigate', () => { if (t === cur) $('#url').value = w.getURL(); });
+  w.addEventListener('did-navigate', e => { if (e.url !== 'about:blank') t.url = e.url; if (t === cur) select(t); });
+  w.addEventListener('dom-ready', () => { if (!iso) extend(w); });
   b.onclick = e => e.offsetX > b.offsetWidth - 24 ? close(t) : select(t);
   $('#tabs').append(b); $('main').append(w); select(t);
 }
-function select(t) { cur = t; tabs.forEach(x => [x.w, x.b].forEach(n => n.classList.toggle('on', x === t))); $('#url').value = t.w.src; }
+function select(t) { cur = t; tabs.forEach(x => [x.w, x.b].forEach(n => n.classList.toggle('on', x === t))); $('#url').value = t.url; $('#home').hidden = !!t.url; }
 function close(t) { tabs.splice(tabs.indexOf(t), 1); t.w.remove(); t.b.remove(); if (!tabs.length) tab(); else if (t === cur) select(tabs.at(-1)); }
-$('#url').onkeydown = e => {
-  const q = e.target.value.trim(); if (e.key !== 'Enter' || !q) return;
+$('#url').onkeydown = $('#find').onkeydown = e => {
+  const q = e.target.value.trim(); if (e.key !== 'Enter' || !q) return; e.target.blur(); if (e.target.id === 'find') e.target.value = '';
   const u = /^https?:\/\//.test(q) ? q : q.includes('.') && !q.includes(' ') ? 'https://' + q : 'https://www.google.com/search?q=' + encodeURIComponent(q);
-  if (!cur.iso && isolated(u)) tab(u, true); else cur.w.src = u;
+  if (!cur.iso && isolated(u)) tab(u, true); else { cur.url = u; cur.w.src = u; select(cur); }
 };
 $('#back').onclick = () => cur.w.canGoBack() && cur.w.goBack();
 $('#reload').onclick = () => cur.w.reload();
 $('#add').onclick = () => tab();
-$('#safe').onclick = () => tab('https://www.google.com', true);
-tab();
+$('#safe').onclick = () => tab('', true);
+const DEF = { bg:'#121212', bar:'#1f1f1f', search:'#333333', tab:'#2a2a2a', active:'#3d5afe', text:'#ffffff', textSize:14, barH:34, tabH:32, radius:12, bottom:0, hide:0, head:0, dim:60, grad:0, plugins:[], img:{} };
+const LIGHT = { bg:'#ffffff', bar:'#eeeeee', search:'#ffffff', tab:'#dddddd', active:'#90caf9', text:'#111111' };
+const GRADS = [['#2b1055','#d53369'],['#0f2027','#2c5364'],['#134e5e','#71b280'],['#3a2422','#e89b2d']];
+let S = { ...DEF, ...JSON.parse(localStorage.s || '{}') };
+function apply() {
+  try { localStorage.s = JSON.stringify(S); } catch { alert('Не хватает места для картинки'); }
+  for (const k in DEF) if (k in S) document.documentElement.style.setProperty('--' + k, typeof DEF[k] === 'number' ? S[k] + 'px' : S[k]);
+  const shade = `linear-gradient(rgba(0,0,0,${S.dim / 255}),rgba(0,0,0,${S.dim / 255}))`, pic = k => S.img[k] ? `${shade},url(${S.img[k]})` : '';
+  $('#home').style.backgroundImage = pic('home') || `${shade},linear-gradient(135deg,${GRADS[S.grad]})`;
+  $('#tabs').style.backgroundImage = pic('tabs'); $('#bar').style.backgroundImage = pic('bar');
+  document.body.style.flexDirection = S.bottom ? 'column-reverse' : 'column';
+  $('#tabs').style.display = $('#bar').style.display = S.hide ? 'none' : '';
+}
+function extend(w) {
+  const u = w.getURL();
+  if (S.head && u.includes('music.youtube.com')) w.insertCSS('ytmusic-nav-bar,#nav-bar-background{display:none!important}');
+  for (const p of S.plugins) if (p.on && (p.match === '*' || u.includes(p.match)))
+    p.code.startsWith('css:') ? w.insertCSS(p.code.slice(4)) : w.executeJavaScript(`(function(){${p.code}\n})()`);
+}
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const btn = (text, onclick) => el('button', { textContent: text, onclick });
+function show(...nodes) { const d = $('#dlg'); d.replaceChildren(...nodes, el('p', {}, btn('Закрыть', () => d.close()))); if (!d.open) d.showModal(); }
+const input = (name, key, type, min, max) => {
+  const i = el('input', { type, min, max }); if (type === 'checkbox') i.checked = S[key]; else i.value = S[key];
+  i.onchange = () => { S[key] = type === 'checkbox' ? +i.checked : type === 'range' ? +i.value : i.value; apply(); };
+  return el('label', {}, name, i);
+};
+function settings() {
+  show(el('h3', { textContent: 'Настройки' }),
+    btn('Войти в аккаунт Google', () => { $('#dlg').close(); tab('https://accounts.google.com/ServiceLogin'); }), btn('Пароли', passwords), btn('Плагины', plugins),
+    input('Скрыть панели (Ctrl+H)', 'hide', 'checkbox'), input('Панели снизу', 'bottom', 'checkbox'), input('Скрыть шапку YouTube Music', 'head', 'checkbox'),
+    btn('Тёмная тема', () => { Object.assign(S, DEF, { img: S.img, plugins: S.plugins }); apply(); settings(); }), btn('Светлая тема', () => { Object.assign(S, LIGHT); apply(); settings(); }),
+    ...[['Фон','bg'],['Панели','bar'],['Поиск','search'],['Вкладки','tab'],['Активная вкладка','active'],['Текст','text']].map(([n, k]) => input(n, k, 'color')),
+    input('Размер текста', 'textSize', 'range', 10, 24), input('Высота поиска', 'barH', 'range', 28, 72), input('Высота вкладок', 'tabH', 'range', 24, 64), input('Скругление', 'radius', 'range', 0, 32), input('Затемнение', 'dim', 'range', 0, 200),
+    ...[['Фон стартовой','home'],['Фон вкладок','tabs'],['Фон панели поиска','bar']].map(([n, k]) => el('label', {}, n, btn('Фото…', () => pick(k)), btn('Убрать', () => { delete S.img[k]; apply(); }))),
+    el('label', {}, 'Градиент', ...['Закат','Ночь','Лес','Янтарь'].map((n, i) => btn(n, () => { S.grad = i; delete S.img.home; apply(); }))),
+    btn('Импорт / экспорт темы', () => { const a = el('textarea', { rows: 10, cols: 50, value: JSON.stringify({ ...S, img: {}, plugins: [] }) });
+      show(a, btn('Применить', () => { try { const { img, plugins, ...t } = JSON.parse(a.value); Object.assign(S, t); apply(); settings(); } catch { alert('Ошибка в теме'); } })); }));
+}
+async function passwords() {
+  const l = await owf.list();
+  show(el('h3', { textContent: 'Пароли' }), ...l.map((x, i) => el('label', {}, x.o + ' — ' + x.u, btn('Копировать', () => owf.copy(i)), btn('Удалить', async () => { await owf.del(i); passwords(); }))));
+}
+function plugins() {
+  const name = el('input', { placeholder: 'Название' }), match = el('input', { placeholder: 'Сайт или *', value: '*' }), code = el('textarea', { placeholder: 'JavaScript или css:стили', rows: 5 });
+  show(...S.plugins.map((p, i) => el('label', {}, p.name, btn(p.on ? 'Вкл' : 'Выкл', () => { p.on = !p.on; apply(); plugins(); }), btn('Удалить', () => { S.plugins.splice(i, 1); apply(); plugins(); }))),
+    name, match, code, btn('Добавить', () => { S.plugins.push({ name: name.value, match: match.value, code: code.value, on: true }); apply(); plugins(); }));
+}
+function pick(slot) {
+  const f = el('input', { type: 'file', accept: 'image/*' });
+  f.onchange = () => { const img = new Image(); img.onload = () => crop(img, slot); img.src = URL.createObjectURL(f.files[0]); };
+  f.click();
+}
+function crop(img, slot) {
+  const c = el('canvas', { width: img.width, height: img.height }), g = c.getContext('2d');
+  let r = [0, 0, img.width, img.height], from;
+  const draw = () => { g.drawImage(img, 0, 0); g.strokeStyle = '#fff'; g.lineWidth = img.width / 200; g.strokeRect(...r); };
+  const at = e => [e.offsetX * c.width / c.clientWidth, e.offsetY * c.height / c.clientHeight];
+  c.onpointerdown = e => { from = at(e); c.setPointerCapture(e.pointerId); };
+  c.onpointermove = e => { if (!from) return; const p = at(e); r = [Math.min(from[0], p[0]), Math.min(from[1], p[1]), Math.abs(p[0] - from[0]), Math.abs(p[1] - from[1])]; draw(); };
+  c.onpointerup = () => from = null;
+  show(el('p', { textContent: 'Выделите мышью нужную область' }), c, btn('Готово', () => {
+    if (r[2] < 8 || r[3] < 8) return;
+    const k = Math.min(1, 1920 / r[2]), o = el('canvas', { width: r[2] * k, height: r[3] * k });
+    o.getContext('2d').drawImage(img, ...r, 0, 0, o.width, o.height);
+    S.img[slot] = o.toDataURL('image/jpeg', 0.85); apply(); settings();
+  }));
+  draw();
+}
+for (const [n, u] of [['♫ Music','https://music.youtube.com'],['▶ YouTube','https://www.youtube.com'],['G Google','https://www.google.com']])
+  $('#links').append(btn(n, () => { cur.url = u; cur.w.src = u; select(cur); }));
+$('#menu').onclick = settings;
+$('#key').onclick = async () => { if (cur.iso) return; const m = await owf.fill(cur.w.getWebContentsId()); if (m) alert(m); };
+addEventListener('keydown', e => { if (e.ctrlKey && e.code === 'KeyH') { S.hide = +!S.hide; apply(); } });
+apply(); tab();
 </script>
